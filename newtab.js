@@ -629,7 +629,7 @@ function ensureScheme(url){
   return /^https?:\/\//i.test(url) ? url : "https://" + url;
 }
 
-// a pasted local filesystem path also navigates immediately, same as a URL — this covers
+// a pasted local filesystem path also navigates immediately, same as a full URL — this covers
 // Finder's "Copy as Pathname" (⌥⌘C) on mac and a plain Windows path from Explorer's
 // address bar. `~` is deliberately not supported: the page has no way to resolve it to
 // an actual home directory. Unlike isUrlLike, paths may contain spaces (real filenames
@@ -671,25 +671,34 @@ async function doWebSearch(){
 // events fire per keystroke during composition too, with isComposing:true on each one,
 // so skip those and only search once the reading is actually committed.
 queryInput.addEventListener("input", (e)=>{
+  if(queryInput.value.trim() !== pendingPasteUrl) cancelPendingPaste();
   if(e.isComposing) return;
   handleQueryChange();
 });
 queryInput.addEventListener("compositionend", ()=>{ handleQueryChange(); });
-// pasting a URL used to preventDefault() and navigate immediately, bypassing the field
-// entirely — but location.href assignment isn't instant (DNS/TCP/etc.), so this page stayed
-// live and focused for a beat after. The "Cmd+V, Enter" muscle memory from the omnibox kept
-// firing that second Enter anyway, and it landed on the still-visible page: with nothing
-// yet in the (deliberately left empty) field, the first result was still selected, so it
-// opened the top bookmark instead of the pasted URL. Letting the paste land in the field
-// normally and having Enter open it (below) matches what the omnibox itself actually does —
-// paste, then Enter — and there's no longer a window where a stray Enter does the wrong thing.
-//
-// A local filesystem path is NOT held to the same rule: unlike a URL, opening one goes
-// through chrome.tabs.update() rather than a network fetch, so there's no DNS/TCP/TLS
-// round-trip to leave this page alive and focused during — no meaningful window for a
-// reflexive second keystroke to land in. So a pasted path (Finder's "Copy as Pathname",
-// a plain Windows path from Explorer's address bar) still navigates immediately on paste,
-// same as before. See "ペーストで即遷移" in engineering-notes.md.
+// Pasting a full http(s) URL navigates immediately, no Enter needed. location.href isn't
+// instant though (DNS/TCP/etc.), so this page stays live and focused for a beat after, and
+// the "Cmd+V, Enter" muscle memory from the omnibox lands a second Enter here. An earlier
+// version left the field empty during that wait, so that Enter opened the top bookmark
+// instead of the pasted URL. Hence pendingPasteUrl: the URL stays visible in the field, and
+// a plain Enter is ignored for as long as it's still what the field holds. Editing the field
+// or pressing Esc cancels the navigation. See "ペーストで即遷移" in engineering-notes.md.
+let pendingPasteUrl = null;
+function cancelPendingPaste(){
+  if(!pendingPasteUrl) return;
+  pendingPasteUrl = null;
+  window.stop();
+}
+// coming back via the back button can restore this page from bfcache with its JS state
+// intact — without this, Enter would still be ignored for the URL left in the field
+window.addEventListener("pageshow", (e)=>{
+  if(!e.persisted || !pendingPasteUrl) return;
+  pendingPasteUrl = null;
+  resetQuery();
+});
+// A pasted local filesystem path (Finder's "Copy as Pathname", a plain Windows path from
+// Explorer's address bar) also navigates immediately, but through chrome.tabs.update() with
+// no network round-trip, so it doesn't need the pending state.
 queryInput.addEventListener("paste", (e)=>{
   const pasted = (e.clipboardData || window.clipboardData).getData("text");
   // only intercepts the paste when Chrome will actually let this extension navigate there
@@ -709,11 +718,19 @@ queryInput.addEventListener("paste", (e)=>{
       .catch(err => console.error("newtab: local file navigation failed", err));
     return;
   }
-  // a URL, or a local path without file-URL access — let it paste in as plain text; Enter
-  // (below) decides what a URL-like field does once it's visible in the field
+  // only an explicit http(s):// counts: a bare "example.com" can't be told apart from a
+  // filename like "node.js", so that (like everything else here) pastes in as plain text and
+  // waits for Enter. Same when it's being added to text already in the field, or typed into
+  // an active site search. No preventDefault() — the URL should show up in the field.
+  const url = pasted.trim();
+  const replacesAll = queryInput.selectionStart === 0 && queryInput.selectionEnd === queryInput.value.length;
+  if(!activeSiteSearch && replacesAll && /^https?:\/\//i.test(url) && isUrlLike(url) && URL.canParse(url)){
+    pendingPasteUrl = url;
+    location.href = url;
+  }
 });
 queryInput.addEventListener("keydown", (e)=>{
-  if(e.key === "Escape"){ e.preventDefault(); resetQuery(); return; }
+  if(e.key === "Escape"){ e.preventDefault(); cancelPendingPaste(); resetQuery(); return; }
   // caret sitting right after the chip (position 0 of the remainder) + Backspace un-does
   // the activation instead of eating into the shortcut text — puts "<keyword> " back so
   // the same keystroke that made the chip can un-make it
@@ -736,6 +753,8 @@ queryInput.addEventListener("keydown", (e)=>{
     // site search is active — see philosophy.md for why that "way out" has to stay reachable
     if(e.ctrlKey || e.metaKey){ doWebSearch(); return; }
     if(activeSiteSearch){ fireSiteSearch(); return; }
+    // a pasted URL is already on its way — see pendingPasteUrl
+    if(pendingPasteUrl && queryInput.value.trim() === pendingPasteUrl) return;
     const anchors = getVisibleAnchors();
     // an actual bookmark/tab match always wins — isUrlLike() is a loose heuristic (it also
     // matches plain filenames like "index.html" or "readme.md"), so it only gets to act as
