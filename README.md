@@ -22,8 +22,10 @@ closed tabs — laid out and instantly searchable, without ever touching the mou
   further, and a folder name alone matches everything inside it
 - **Keyboard-first** — arrow keys, `Ctrl+P`/`Ctrl+N`, or `Tab`/`Shift+Tab` to move the
   selection, `Enter` to open it, `Ctrl+<letter>` to jump straight to a result, `Esc` to clear
-- **Type or paste a URL, `Enter` to go there** — when nothing local matches, a URL-shaped
-  field opens directly on `Enter` instead of falling back to a web search
+- **Paste a URL, go there directly** — pasting a full `http://` or `https://` URL into the
+  search field navigates there immediately, no `Enter` needed; `Esc` or editing the field
+  cancels it while it's still loading. A typed URL, or one without the scheme
+  (`example.com`), opens on `Enter` when nothing local matches
 - **Paste a local path, go there directly** — pasting a local filesystem path (e.g.
   `/Users/you/file.pdf`, `C:\Users\you\file.pdf`) into the search field skips the search
   entirely and navigates there immediately, no `Enter` needed. Needs one manual step:
@@ -57,7 +59,7 @@ closed tabs — laid out and instantly searchable, without ever touching the mou
 | Narrow down further | Separate words with a space |
 | Move selection | Arrow keys, `Ctrl+P` / `Ctrl+N`, or `Tab` / `Shift+Tab` |
 | Open selection | `Enter` |
-| Open a URL directly | Type or paste it, then `Enter` (when nothing local matches) |
+| Open a URL directly | Paste it (with `http://` or `https://`); if typed, press `Enter` (when nothing local matches) |
 | Open a local path directly | Paste it |
 | Web search | `Ctrl+Enter` (or `Enter` when nothing local matches and it's not a URL) |
 | Search a registered site | `keyword` + `Space`, then type your query and `Enter` |
