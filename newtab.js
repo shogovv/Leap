@@ -497,7 +497,7 @@ const CONFIRM_DELAY_MS = 160; // long enough to see the flash, short enough not 
 // later — every activation path (Enter, Ctrl+letter, hint click, mouse click) goes through
 // this single place so the feedback is consistent everywhere
 function confirmActivate(a){
-  cancelPendingPaste(); // picking something else overrides a pasted URL still loading
+  stopPendingPasteLoad(); // picking something else overrides a pasted URL still loading
   a.classList.add("confirming");
   // clear right alongside activate(), not before the delay — clearing up front made whatever
   // you'd just typed visibly vanish for the whole CONFIRM_DELAY_MS before anything actually
@@ -661,7 +661,7 @@ function toFileUrl(text){
 async function doWebSearch(){
   const query = queryInput.value.trim();
   if(!query) return;
-  cancelPendingPaste(); // otherwise the pasted URL can commit first and the search is lost
+  stopPendingPasteLoad(); // otherwise the pasted URL can commit first and the search is lost
   try {
     await chrome.search.query({ text: query, disposition: "CURRENT_TAB" });
   } catch(err){ console.error("newtab: web search failed", err); }
@@ -684,8 +684,13 @@ queryInput.addEventListener("compositionend", ()=>{ handleQueryChange(); });
 // version left the field empty during that wait, so that Enter opened the top bookmark
 // instead of the pasted URL. Hence pendingPasteUrl: the URL stays visible in the field, and
 // a plain Enter is ignored for as long as it's still what the field holds. Editing the field
-// or pressing Esc cancels the navigation, and so does choosing anything else. See "ペーストで即遷移" in engineering-notes.md.
+// or pressing Esc cancels the navigation. See "ペーストで即遷移" in engineering-notes.md.
 let pendingPasteUrl = null;
+// for when another destination is chosen: stops the load but keeps pendingPasteUrl, so a
+// stray Enter on the URL still in the field can't override that choice
+function stopPendingPasteLoad(){
+  if(pendingPasteUrl) window.stop();
+}
 function cancelPendingPaste(){
   if(!pendingPasteUrl) return;
   pendingPasteUrl = null;
@@ -716,7 +721,7 @@ queryInput.addEventListener("paste", (e)=>{
   // are what has to be used here.
   if(isFilePathLike(pasted) && fileSchemeAccessAllowed){
     e.preventDefault();
-    cancelPendingPaste(); // no input event follows a prevented paste, so cancel here
+    stopPendingPasteLoad(); // no input event follows a prevented paste, so stop it here
     chrome.tabs.update({ url: toFileUrl(pasted) })
       .catch(err => console.error("newtab: local file navigation failed", err));
     return;
