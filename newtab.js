@@ -685,22 +685,26 @@ queryInput.addEventListener("compositionend", ()=>{ handleQueryChange(); });
 // instead of the pasted URL. Hence pendingPasteUrl: the URL stays visible in the field, and
 // a plain Enter is ignored for as long as it's still what the field holds. Editing the field
 // or pressing Esc cancels the navigation. See "ペーストで即遷移" in engineering-notes.md.
-let pendingPasteUrl = null;
-// for when another destination is chosen: stops the load but keeps pendingPasteUrl, so a
-// stray Enter on the URL still in the field can't override that choice
+let pendingPasteUrl = null; // Enter is ignored while the field still holds this
+let pasteLoading = false;   // true only while the pasted URL itself is still loading
+// also called when another destination is chosen. It leaves pendingPasteUrl alone, so a stray
+// Enter on the URL still in the field can't override that choice, and clearing pasteLoading
+// keeps a later Esc or edit from window.stop()-ing the navigation that replaced it
 function stopPendingPasteLoad(){
-  if(pendingPasteUrl) window.stop();
+  if(!pasteLoading) return;
+  pasteLoading = false;
+  window.stop();
 }
 function cancelPendingPaste(){
-  if(!pendingPasteUrl) return;
+  stopPendingPasteLoad();
   pendingPasteUrl = null;
-  window.stop();
 }
 // coming back via the back button can restore this page from bfcache with its JS state
 // intact — without this, Enter would still be ignored for the URL left in the field
 window.addEventListener("pageshow", (e)=>{
   if(!e.persisted || !pendingPasteUrl) return;
   pendingPasteUrl = null;
+  pasteLoading = false;
   resetQuery();
 });
 // A pasted local filesystem path (Finder's "Copy as Pathname", a plain Windows path from
@@ -734,6 +738,7 @@ queryInput.addEventListener("paste", (e)=>{
   const replacesAll = queryInput.selectionStart === 0 && queryInput.selectionEnd === queryInput.value.length;
   if(!activeSiteSearch && replacesAll && /^https?:\/\//i.test(url) && isUrlLike(url) && URL.canParse(url)){
     pendingPasteUrl = url;
+    pasteLoading = true;
     location.href = url;
   }
 });

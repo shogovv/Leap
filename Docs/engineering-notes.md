@@ -71,6 +71,7 @@
 - **URL(`http(s)://` 付きのみ)**:`paste` で `location.href` に代入し、`pendingPasteUrl` に URL を控える。`preventDefault` はしないので、URL は通常どおり入力欄に入る。遷移が終わるまでページは生きている(上の「`location.href = url` は瞬間的ではない」参照)ため、入力欄の中身が `pendingPasteUrl` と同じ間は修飾キーなしの `Enter` を無視する。
   - `paste` は `input` より先に発火する。貼り付け自体の `input` では中身が `pendingPasteUrl` と一致するので、取り消しにはならない。
   - 入力欄が別の内容になったときと `Esc` では、`window.stop()` で遷移を止めて `pendingPasteUrl` を消す。
+  - `window.stop()` を呼ぶのは、貼った URL の読み込み中(`pasteLoading`)だけ。`Enter` を無視する状態と分けないと、後の `Esc` や入力が、代わりに選んだ行き先の読み込みまで止める。
   - 別の行き先を選んだとき(`confirmActivate()`、`doWebSearch()`、ローカルパスのペースト)は、`stopPendingPasteLoad()` で読み込みだけ止め、`pendingPasteUrl` は残す。消すと、入力欄に残った URL への反射的な `Enter` が、選んだ行き先を上書きする。読み込みを止めないと、先の URL が後から確定して、選んだ行き先が失われる。ローカルパスのペーストは `preventDefault` するので `input` が発火せず、個別に呼ぶ必要がある。
   - 「戻る」で bfcache から復元されると JS の状態も残る。`pageshow` の `persisted` でリセットする。
   - ダウンロードになる URL などではページが切り替わらず、`pendingPasteUrl` が残る。その間 `Enter` は効かないが、`Esc` か編集で元に戻る。
